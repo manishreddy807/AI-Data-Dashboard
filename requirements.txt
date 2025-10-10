@@ -1,0 +1,8 @@
+streamlit
+pandas
+plotly
+crewai
+litellm
+google-generativeai
+typing-extensions
+openai
