@@ -68,7 +68,13 @@ with st.sidebar:
     
     if uploaded_file:
         try:
-            st.session_state.df = pd.read_csv(uploaded_file)
+            for encoding in ['utf-8', 'latin-1', 'cp1252', 'utf-8-sig']:
+                try:
+                    uploaded_file.seek(0)
+                    st.session_state.df = pd.read_csv(uploaded_file, encoding=encoding)
+                    break
+                except UnicodeDecodeError:
+                    continue
             st.success(f"✅ Loaded {len(st.session_state.df)} rows")
             st.info(f"Columns: {', '.join(st.session_state.df.columns.tolist()[:5])}...")
         except Exception as e:

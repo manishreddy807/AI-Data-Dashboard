@@ -6,3 +6,7 @@ litellm
 google-generativeai
 typing-extensions
 openai
+anthropic
+pdfplumber
+openpyxl
+xlrd

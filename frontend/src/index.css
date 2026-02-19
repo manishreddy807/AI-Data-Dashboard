@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { box-sizing: border-box; }
+
+  body {
+    @apply bg-surface text-gray-100 font-sans antialiased;
+    background: #0d1117;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-3 rounded-full;
+  }
+}
+
+@layer components {
+  .glass {
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .glass-hover {
+    @apply glass transition-all duration-200;
+  }
+  .glass-hover:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(139, 92, 246, 0.3);
+  }
+
+  .glow {
+    box-shadow: 0 0 20px rgba(124, 58, 237, 0.15);
+  }
+
+  .glow-sm {
+    box-shadow: 0 0 10px rgba(124, 58, 237, 0.2);
+  }
+
+  .tab-active {
+    @apply text-white border-b-2 border-brand-500;
+  }
+
+  .tab-inactive {
+    @apply text-gray-400 border-b-2 border-transparent hover:text-gray-200 transition-colors;
+  }
+
+  .btn-primary {
+    @apply bg-brand-gradient text-white font-medium px-4 py-2 rounded-lg
+           hover:opacity-90 active:scale-95 transition-all duration-150
+           disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .btn-ghost {
+    @apply text-gray-300 px-4 py-2 rounded-lg border border-white/10
+           hover:border-brand-500/50 hover:text-white transition-all duration-150;
+  }
+
+  .input-field {
+    @apply w-full bg-surface-2 border border-white/10 rounded-lg px-3 py-2
+           text-sm text-gray-100 placeholder-gray-500
+           focus:outline-none focus:border-brand-500/60 focus:ring-1 focus:ring-brand-500/30
+           transition-all duration-150;
+  }
+
+  .select-field {
+    @apply input-field appearance-none cursor-pointer;
+  }
+
+  .metric-card {
+    @apply glass rounded-xl p-4 flex flex-col gap-1;
+  }
+
+  .section-title {
+    @apply text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3;
+  }
+}
+
+/* Typing cursor animation */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+.cursor-blink::after {
+  content: '|';
+  @apply text-brand-500 ml-0.5;
+  animation: blink 1s step-end infinite;
+}
+
+/* Gradient text */
+.gradient-text {
+  background: linear-gradient(135deg, #a78bfa, #60a5fa);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}

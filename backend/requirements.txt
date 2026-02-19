@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pandas
+pdfplumber
+openpyxl
+xlrd
+pyarrow
+crewai
+litellm
+google-generativeai
+openai
+anthropic
+python-dotenv
