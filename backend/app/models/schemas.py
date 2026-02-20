@@ -44,3 +44,9 @@ class QARequest(BaseModel):
     provider: str = "Google Gemini"
     model: str = "gemini/gemini-2.5-flash"
     api_key: str = ""
+
+
+class TTSRequest(BaseModel):
+    text: str
+    api_key: str
+    voice: str = "alloy"

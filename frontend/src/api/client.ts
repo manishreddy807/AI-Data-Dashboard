@@ -73,6 +73,27 @@ export async function streamAnalysis(
   }
 }
 
+export async function transcribeAudio(audioBlob: Blob, apiKey: string): Promise<string> {
+  const form = new FormData()
+  form.append('audio', audioBlob, 'recording.webm')
+  form.append('api_key', apiKey)
+  const { data } = await api.post<{ text: string }>('/speech/transcribe', form)
+  return data.text
+}
+
+export async function synthesizeSpeech(text: string, apiKey: string): Promise<Blob> {
+  const response = await fetch('/api/speech/synthesize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, api_key: apiKey }),
+  })
+  if (!response.ok) {
+    const err = await response.json()
+    throw new Error(err.detail || 'Speech synthesis failed')
+  }
+  return response.blob()
+}
+
 export async function streamQA(
   payload: {
     session_id: string

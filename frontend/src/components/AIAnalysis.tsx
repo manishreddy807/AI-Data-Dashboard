@@ -1,12 +1,25 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import { useStore } from '../store/useStore'
-import { streamAnalysis } from '../api/client'
+import { streamAnalysis, synthesizeSpeech } from '../api/client'
 import { ANALYSIS_TYPES } from '../types'
-import { Sparkles, ChevronDown, AlertCircle } from 'lucide-react'
+import { Sparkles, ChevronDown, AlertCircle, Volume2, VolumeX } from 'lucide-react'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/#{1,6}\s+/g, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .trim()
+}
 
 export default function AIAnalysis() {
   const { session, providerConfig } = useStore()
@@ -16,6 +29,30 @@ export default function AIAnalysis() {
   const [result, setResult] = useState('')
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
+  const [isSpeaking, setIsSpeaking] = useState(false)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+
+  const speakResult = async () => {
+    if (isSpeaking) {
+      audioRef.current?.pause()
+      audioRef.current = null
+      setIsSpeaking(false)
+      return
+    }
+    setIsSpeaking(true)
+    try {
+      const blob = await synthesizeSpeech(stripMarkdown(result), providerConfig.api_key)
+      const url = URL.createObjectURL(blob)
+      const audio = new Audio(url)
+      audioRef.current = audio
+      audio.onended = () => { setIsSpeaking(false); URL.revokeObjectURL(url) }
+      audio.onerror = () => { setIsSpeaking(false); URL.revokeObjectURL(url) }
+      await audio.play()
+    } catch (e: unknown) {
+      setIsSpeaking(false)
+      toast.error(e instanceof Error ? e.message : 'Speech playback failed')
+    }
+  }
 
   const isReady =
     session &&
@@ -134,6 +171,15 @@ export default function AIAnalysis() {
               <h3 className="font-semibold text-sm">
                 {streaming ? 'Generating report…' : 'Analysis Report'}
               </h3>
+              {done && (
+                <button
+                  onClick={speakResult}
+                  className="ml-auto flex items-center gap-1.5 text-xs text-gray-500 hover:text-brand-400 transition-colors"
+                  title={isSpeaking ? 'Stop' : 'Read aloud'}
+                >
+                  {isSpeaking ? <><VolumeX size={13} /> Stop</> : <><Volume2 size={13} /> Read aloud</>}
+                </button>
+              )}
             </div>
 
             <div className={clsx(

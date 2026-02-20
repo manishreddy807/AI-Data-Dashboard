@@ -2,8 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import { useStore } from '../store/useStore'
-import { streamQA } from '../api/client'
-import { Send, Bot, User, AlertCircle, MessageSquare } from 'lucide-react'
+import { streamQA, transcribeAudio, synthesizeSpeech } from '../api/client'
+import { Send, Bot, User, AlertCircle, MessageSquare, Mic, MicOff, Volume2, VolumeX } from 'lucide-react'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 
@@ -21,12 +21,31 @@ const EXAMPLE_QUESTIONS = [
   'What trends do you see in this dataset?',
 ]
 
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/#{1,6}\s+/g, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .trim()
+}
+
 export default function QAChat() {
   const { session, providerConfig } = useStore()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [isRecording, setIsRecording] = useState(false)
+  const [isTranscribing, setIsTranscribing] = useState(false)
+  const [speakingId, setSpeakingId] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<Blob[]>([])
+  const audioRef = useRef<HTMLAudioElement | null>(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -74,6 +93,62 @@ export default function QAChat() {
         toast.error('Failed to get answer')
       },
     )
+  }
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      chunksRef.current = []
+      const recorder = new MediaRecorder(stream)
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data) }
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
+        setIsTranscribing(true)
+        try {
+          const text = await transcribeAudio(blob, providerConfig.api_key)
+          setInput(text)
+        } catch (e: unknown) {
+          toast.error(e instanceof Error ? e.message : 'Transcription failed')
+        } finally {
+          setIsTranscribing(false)
+        }
+      }
+      recorder.start()
+      mediaRecorderRef.current = recorder
+      setIsRecording(true)
+    } catch {
+      toast.error('Microphone access denied')
+    }
+  }
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop()
+    mediaRecorderRef.current = null
+    setIsRecording(false)
+  }
+
+  const speakMessage = async (text: string, id: string) => {
+    if (speakingId === id) {
+      audioRef.current?.pause()
+      audioRef.current = null
+      setSpeakingId(null)
+      return
+    }
+    audioRef.current?.pause()
+    setSpeakingId(id)
+    try {
+      const blob = await synthesizeSpeech(stripMarkdown(text), providerConfig.api_key)
+      const url = URL.createObjectURL(blob)
+      const audio = new Audio(url)
+      audioRef.current = audio
+      audio.onended = () => { setSpeakingId(null); URL.revokeObjectURL(url) }
+      audio.onerror = () => { setSpeakingId(null); URL.revokeObjectURL(url) }
+      await audio.play()
+    } catch (e: unknown) {
+      setSpeakingId(null)
+      toast.error(e instanceof Error ? e.message : 'Speech playback failed')
+    }
   }
 
   if (!session) return null
@@ -158,6 +233,19 @@ export default function QAChat() {
                     ) : (
                       <span className="text-gray-500 text-xs cursor-blink">Thinking</span>
                     )}
+                    {/* TTS button */}
+                    {!msg.streaming && msg.content && (
+                      <button
+                        onClick={() => speakMessage(msg.content, msg.id)}
+                        className="mt-2 flex items-center gap-1 text-[10px] text-gray-500 hover:text-brand-400 transition-colors"
+                        title={speakingId === msg.id ? 'Stop' : 'Read aloud'}
+                      >
+                        {speakingId === msg.id
+                          ? <><VolumeX size={11} /> Stop</>
+                          : <><Volume2 size={11} /> Read aloud</>
+                        }
+                      </button>
+                    )}
                   </div>
                 ) : (
                   msg.content
@@ -186,12 +274,30 @@ export default function QAChat() {
           onSubmit={(e) => { e.preventDefault(); send(input) }}
           className="flex gap-2"
         >
+          {/* Mic button (Whisper STT — requires OpenAI key) */}
+          <button
+            type="button"
+            onClick={isRecording ? stopRecording : startRecording}
+            disabled={loading || isTranscribing || !isReady}
+            title={isRecording ? 'Stop recording' : 'Speak your question (requires OpenAI key)'}
+            className={clsx(
+              'px-3 py-2 rounded-lg border transition-all disabled:opacity-40',
+              isRecording
+                ? 'bg-red-500/20 border-red-500/40 text-red-400 animate-pulse'
+                : 'glass-hover border-white/10 text-gray-400 hover:text-brand-400',
+            )}
+          >
+            {isTranscribing
+              ? <span className="text-[10px] text-gray-400">…</span>
+              : isRecording ? <MicOff size={15} /> : <Mic size={15} />
+            }
+          </button>
           <input
             className="input-field flex-1 text-sm"
-            placeholder="Ask a question about your data…"
+            placeholder={isRecording ? 'Recording… click mic to stop' : 'Ask a question about your data…'}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            disabled={loading || !isReady}
+            disabled={loading || !isReady || isRecording}
           />
           <button
             type="submit"
